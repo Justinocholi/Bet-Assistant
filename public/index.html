@@ -74,6 +74,67 @@
   }
   footer { color: var(--muted); font-size: 12px; text-align: center; padding: 24px 16px 40px; }
   .err { color: #ffb3b3; background: #2a1416; border: 1px solid var(--red); border-radius: 10px; padding: 12px; }
+
+  /* ---- Tabs ---- */
+  .tabs { display: flex; gap: 6px; justify-content: center; margin: 6px 0 14px; }
+  .tabs button {
+    background: transparent; border: 1px solid var(--line); color: var(--muted);
+    border-radius: 999px; padding: 8px 18px; font-size: 14px;
+  }
+  .tabs button.active { background: var(--panel2); color: var(--text); border-color: var(--accent); }
+
+  /* ---- Screener (dataviz tokens: dark-mode palette) ---- */
+  .viz-root {
+    --series-1: #3987e5;      /* sequential hue for hit-rate magnitude */
+    --status-good: #0ca30c;   /* win */
+    --status-critical: #d03b3b; /* loss */
+    --neutral-mid: #383835;   /* draw / diverging midpoint */
+    --track: #222b35;         /* recessive bar track */
+  }
+  .filters {
+    display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+    padding: 10px 12px; margin: 0 0 14px; font-size: 13px; color: var(--muted);
+  }
+  .filters label { display: flex; align-items: center; gap: 6px; }
+  .filters input[type=number] {
+    width: 64px; background: var(--panel2); color: var(--text);
+    border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px;
+  }
+  .scr-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; }
+  table.scr { border-collapse: collapse; width: 100%; min-width: 780px; font-size: 13px; }
+  table.scr th {
+    text-align: left; color: var(--muted); font-weight: 600; font-size: 11px;
+    text-transform: uppercase; letter-spacing: .05em;
+    padding: 10px 10px; border-bottom: 1px solid var(--line);
+    background: var(--panel); position: sticky; top: 0;
+  }
+  table.scr td {
+    padding: 9px 10px; border-bottom: 1px solid #232c36; vertical-align: middle;
+    font-variant-numeric: tabular-nums;
+  }
+  table.scr tr:hover td { background: #1d2530; }
+  table.scr tr.value td:first-child { box-shadow: inset 3px 0 0 var(--green); }
+  .mono { font-variant-numeric: tabular-nums; }
+  .vpill { background: var(--green-dim); color: #d7ffd9; padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; }
+  .npill { color: var(--muted); font-size: 11px; }
+  /* form strip: letters carry meaning; color assists */
+  .fseq { display: inline-flex; gap: 2px; }
+  .fseq .q {
+    width: 15px; height: 15px; border-radius: 3px; display: inline-flex;
+    align-items: center; justify-content: center;
+    font-size: 9px; font-weight: 700; line-height: 1;
+  }
+  .fseq .W { background: var(--status-good); color: #04120a; }
+  .fseq .L { background: var(--status-critical); color: #fff; }
+  .fseq .D { background: var(--neutral-mid); color: #c3c2b7; }
+  /* hit-rate bar: thin mark, rounded data end, recessive track, label in ink */
+  .hit { display: flex; align-items: center; gap: 8px; min-width: 110px; }
+  .hit .track { flex: 1; height: 8px; background: var(--track); border-radius: 999px; position: relative; }
+  .hit .fill { position: absolute; left: 0; top: 0; bottom: 0; background: var(--series-1); border-radius: 4px; }
+  .hit .v { color: var(--text); font-size: 12px; width: 38px; text-align: right; }
+  .edge-pos { color: #7ee787; }
+  .edge-neg { color: var(--muted); }
 </style>
 </head>
 <body>
@@ -119,13 +180,46 @@
     </div>
 
     <div id="paused"></div>
-    <div class="summary" id="summary"></div>
-    <div id="results"></div>
 
-    <details id="nobets-wrap">
-      <summary>Show “no bet” reasons</summary>
-      <div id="nobets"></div>
-    </details>
+    <div class="tabs" role="tablist">
+      <button id="tab-btn-board" class="active" role="tab" aria-selected="true">Value board</button>
+      <button id="tab-btn-screener" role="tab" aria-selected="false">Screener</button>
+    </div>
+
+    <section id="tab-board">
+      <div class="summary" id="summary"></div>
+      <div id="results"></div>
+
+      <details id="nobets-wrap">
+        <summary>Show “no bet” reasons</summary>
+        <div id="nobets"></div>
+      </details>
+    </section>
+
+    <section id="tab-screener" class="viz-root" style="display:none">
+      <div class="filters">
+        <label>Sort by
+          <select id="scr-sort">
+            <option value="edge" selected>Edge</option>
+            <option value="ev">Expected value</option>
+            <option value="hit_l10">Hit rate (L10)</option>
+            <option value="odds">Odds</option>
+          </select>
+        </label>
+        <label>Min edge (pts)
+          <input id="scr-minedge" type="number" placeholder="any" step="0.5" min="-20" max="20" />
+        </label>
+        <label><input id="scr-valueonly" type="checkbox" /> Value only</label>
+        <span id="scr-count" style="margin-left:auto"></span>
+      </div>
+      <div class="summary" id="scr-summary"></div>
+      <div class="scr-wrap" id="scr-table"></div>
+      <p style="color:var(--muted);font-size:12px;margin-top:10px;">
+        Form squares show each side's last matches (W/D/L, oldest → newest).
+        Hit rate = how often the selection would have landed over that window.
+        Research context, not a recommendation — past form does not decide future results.
+      </p>
+    </section>
   </main>
 
   <footer>
@@ -179,6 +273,9 @@ function applyPauseState() {
     $("#results").innerHTML = "";
     $("#summary").textContent = "";
     $("#nobets-wrap").style.display = "none";
+    $("#scr-table").innerHTML = "";
+    $("#scr-summary").textContent = "";
+    $("#scr-count").textContent = "";
   } else {
     pausedEl.style.display = "none";
     $("#nobets-wrap").style.display = "";
@@ -269,10 +366,120 @@ async function analyse() {
   }
 }
 
-$("#run").addEventListener("click", analyse);
+// ---- Screener tab -------------------------------------------------------
+let scrRows = [];   // last-loaded rows, re-rendered on sort/filter changes
+
+function fseqHtml(seq) {
+  if (!seq || !seq.length) return '<span class="npill">no history</span>';
+  return '<span class="fseq">' + seq.map(r =>
+    `<span class="q ${r}" title="${r === "W" ? "Win" : r === "L" ? "Loss" : "Draw"}">${r}</span>`
+  ).join("") + "</span>";
+}
+function hitHtml(v) {
+  if (v == null) return '<span class="npill">—</span>';
+  const p = Math.round(v * 100);
+  return `<span class="hit" title="Selection would have hit ${p}% of this window">
+    <span class="track"><span class="fill" style="width:${p}%"></span></span>
+    <span class="v">${p}%</span></span>`;
+}
+function edgeHtml(e) {
+  if (e == null) return '<span class="npill">n/a</span>';
+  const pts = (e * 100).toFixed(1);
+  return `<span class="${e > 0 ? "edge-pos" : "edge-neg"}">${e > 0 ? "+" : ""}${pts}</span>`;
+}
+
+function renderScreener() {
+  if (isPaused()) { applyPauseState(); return; }
+  const sortKey = $("#scr-sort").value;
+  const raw = $("#scr-minedge").value;
+  const minEdge = raw === "" ? null : parseFloat(raw) / 100;  // blank = no filter
+  const valueOnly = $("#scr-valueonly").checked;
+
+  let rows = scrRows.filter(r =>
+    (!valueOnly || r.is_value) &&
+    (minEdge == null || (r.edge != null && r.edge >= minEdge)));
+  rows = rows.slice().sort((a, b) => {
+    const av = a[sortKey], bv = b[sortKey];
+    if (av == null) return 1;
+    if (bv == null) return -1;
+    return bv - av;
+  });
+
+  $("#scr-count").textContent = `${rows.length} of ${scrRows.length} selections`;
+  if (!rows.length) {
+    $("#scr-table").innerHTML =
+      '<div class="disclaimer" style="margin:0;border:0">No selections match the filters.</div>';
+    return;
+  }
+  const body = rows.map(r => `<tr class="${r.is_value ? "value" : ""}">
+    <td>${r.match}<br><span class="npill">${r.market} · ${r.selection}</span></td>
+    <td class="mono">${r.odds.toFixed(2)}</td>
+    <td class="mono">${r.model_prob == null ? "n/a" : (r.model_prob * 100).toFixed(1) + "%"}</td>
+    <td class="mono">${r.vig_free_prob == null ? "n/a" : (r.vig_free_prob * 100).toFixed(1) + "%"}</td>
+    <td class="mono">${edgeHtml(r.edge)}</td>
+    <td>${hitHtml(r.hit_l10)}</td>
+    <td>${fseqHtml(r.form_home)}<br>${fseqHtml(r.form_away)}</td>
+    <td>${r.is_value ? '<span class="vpill">VALUE</span>'
+                     : '<span class="npill" title="' + (r.reason || "").replace(/"/g, "&quot;") + '">no bet</span>'}</td>
+  </tr>`).join("");
+
+  $("#scr-table").innerHTML = `<table class="scr">
+    <thead><tr>
+      <th>Matchup / selection</th><th>Odds</th><th>Model</th><th>Market</th>
+      <th title="Model minus vig-free market probability, in points">Edge</th>
+      <th>Hit L10</th><th>Form (home / away)</th><th>Signal</th>
+    </tr></thead><tbody>${body}</tbody></table>`;
+}
+
+async function loadScreener() {
+  if (isPaused()) { applyPauseState(); return; }
+  $("#scr-summary").textContent = "Loading screener…";
+  try {
+    const res = await fetch("/api/trends?sport=" + encodeURIComponent($("#sport").value));
+    const data = await res.json();
+    if (data.error) {
+      $("#scr-table").innerHTML = `<div class="err" style="border:0">Data unavailable: ${data.error}</div>`;
+      $("#scr-summary").textContent = "";
+      return;
+    }
+    scrRows = data.rows || [];
+    $("#scr-summary").textContent = (data.summary && data.summary.message) || "";
+    renderScreener();
+  } catch (e) {
+    $("#scr-table").innerHTML = `<div class="err" style="border:0">Request failed: ${e.message}</div>`;
+    $("#scr-summary").textContent = "";
+  }
+}
+
+// ---- Tabs ----------------------------------------------------------------
+let activeTab = "board";
+function showTab(name) {
+  activeTab = name;
+  $("#tab-board").style.display = name === "board" ? "" : "none";
+  $("#tab-screener").style.display = name === "screener" ? "" : "none";
+  $("#tab-btn-board").classList.toggle("active", name === "board");
+  $("#tab-btn-screener").classList.toggle("active", name === "screener");
+  $("#tab-btn-board").setAttribute("aria-selected", name === "board");
+  $("#tab-btn-screener").setAttribute("aria-selected", name === "screener");
+  refresh();
+}
+function refresh() {
+  if (isPaused()) { applyPauseState(); return; }
+  if (activeTab === "board") analyse(); else loadScreener();
+}
+
+$("#tab-btn-board").addEventListener("click", () => showTab("board"));
+$("#tab-btn-screener").addEventListener("click", () => showTab("screener"));
+$("#scr-sort").addEventListener("change", renderScreener);
+$("#scr-minedge").addEventListener("input", renderScreener);
+$("#scr-valueonly").addEventListener("change", renderScreener);
+$("#sport").addEventListener("change", refresh);
+
+$("#run").addEventListener("click", refresh);
 renderRGStatus();
 applyPauseState();
-if (!isPaused()) analyse();
+if (location.hash === "#screener") showTab("screener");
+else if (!isPaused()) analyse();
 </script>
 </body>
 </html>

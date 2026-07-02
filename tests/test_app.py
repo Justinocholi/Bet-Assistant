@@ -38,6 +38,20 @@ def test_api_analyze_returns_json_payload():
     assert "recommendations" in data and "summary" in data
 
 
+def test_api_trends_returns_screener_rows():
+    status, headers, body = _call("/api/trends", "sport=basketball")
+    assert status.startswith("200")
+    assert headers["Content-Type"].startswith("application/json")
+    data = json.loads(body)
+    assert data["rows"] and "hit_l10" in data["rows"][0]
+
+
+def test_api_trends_unknown_sport_is_400():
+    status, _, body = _call("/api/trends", "sport=cricket")
+    assert status.startswith("400")
+    assert "error" in json.loads(body)
+
+
 def test_api_analyze_unknown_sport_is_400():
     status, _, body = _call("/api/analyze", "sport=cricket")
     assert status.startswith("400")
