@@ -58,9 +58,16 @@ def app(environ, start_response):
     """PEP 3333 WSGI application."""
     path = environ.get("PATH_INFO", "/") or "/"
 
-    if path == "/api/analyze":
+    if path in ("/api/analyze", "/api/trends"):
         try:
-            return _json(start_response, _analyze(environ.get("QUERY_STRING", "")))
+            qs = environ.get("QUERY_STRING", "")
+            if path == "/api/trends":
+                from bet_assistant.trends import run_screener
+
+                sport = (parse_qs(qs).get("sport", ["basketball"])[0]
+                         or "basketball").lower()
+                return _json(start_response, run_screener(sport))
+            return _json(start_response, _analyze(qs))
         except ValueError as exc:
             return _json(
                 start_response,

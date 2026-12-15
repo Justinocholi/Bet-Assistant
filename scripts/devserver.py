@@ -50,6 +50,18 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         parsed = urlparse(self.path)
+        if parsed.path == "/api/trends":
+            params = parse_qs(parsed.query)
+            sport = (params.get("sport", ["basketball"])[0] or "basketball").lower()
+            try:
+                from bet_assistant.trends import run_screener
+                body = run_screener(sport)
+                status = 200
+            except ValueError as exc:
+                body = {"error": str(exc), "supported_sports": list(supported_sports())}
+                status = 400
+            self._send(status, json.dumps(body), "application/json; charset=utf-8")
+            return
         if parsed.path == "/api/analyze":
             params = parse_qs(parsed.query)
             sport = (params.get("sport", ["basketball"])[0] or "basketball").lower()

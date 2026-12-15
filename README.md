@@ -101,6 +101,18 @@ the responsible-gambling notice persistent, renders each value bet as a card
 with its uncertainty band and reasoning, and has a self-exclusion / cool-off
 control that pauses recommendations.
 
+Two views (tabs, deep-linkable via `/#screener`):
+
+- **Value board** — flagged value bets only, with stake suggestions and
+  plain-language reasoning.
+- **Screener** — the whole slate, one row per selection: odds, model vs
+  vig-free market probability, edge, hit rate over the last 10, each side's
+  recent form as a W/D/L strip, and a value/no-bet signal. Sortable (edge, EV,
+  hit rate, odds) and filterable (min edge, value only). Served by
+  `/api/trends?sport=…` from `bet_assistant/trends.py`; rows are research
+  context, not recommendations, and the self-exclusion pause gates this view
+  too.
+
 **Run locally** (no third-party deps):
 
 ```bash
