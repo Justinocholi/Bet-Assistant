@@ -8,7 +8,7 @@ export default defineConfig({
   testDir: "./tests",
   testMatch: "**/*.spec.ts",
   use: { baseURL: url, launchOptions: { executablePath } },
-  webServer: externalServer ? undefined : { command: "npm run dev -- --port 3100", url, timeout: 30_000 },
+  webServer: externalServer ? undefined : { command: "npm run dev -- --port 3100", url, timeout: 30_000, env: { KICKOFF_FIXTURES_SOURCE: "demo" } },
   projects: [
     { name: "desktop", use: { ...devices["Desktop Chrome"] } },
     { name: "mobile", use: { ...devices["iPhone 13"], defaultBrowserType: "chromium" } },

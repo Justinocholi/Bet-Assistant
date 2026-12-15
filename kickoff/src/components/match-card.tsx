@@ -51,8 +51,11 @@ export function MatchCard({ match, predictions, ranked = false }: { match: Match
   return <article className="match-card">
     <div className="match-content">
       <div className="match-teams">
-        <div className="match-meta"><Clock3 size={13} aria-hidden /> <time dateTime={match.kickoff}>{ranked && new Date(match.kickoff).toUTCString().slice(5, 11) + " · "}{kickoffTime(match.kickoff)}</time>
+        <div className="match-meta"><Clock3 size={13} aria-hidden /> <time dateTime={match.kickoff ?? match.date}>{ranked && new Date(match.date + "T00:00:00Z").toUTCString().slice(5, 11) + " · "}{match.kickoff ? kickoffTime(match.kickoff) : "Time TBC"}</time>
           {ranked && <span title={match.league.country}>{match.league.name}</span>}
+          {match.status && <span>{match.status}</span>}
+          {match.resultUnavailable && <span>Result unavailable</span>}
+          {match.score && <strong>FT {match.score.join("–")}</strong>}
         </div>
         <Link href={url} className="teams-link" aria-label={`Match details: ${match.home.name} vs ${match.away.name}`}>
           {[match.home, match.away].map(team => <span className="team-line" key={team.id}><Crest team={team} size={25} />{team.name}</span>)}
@@ -60,11 +63,11 @@ export function MatchCard({ match, predictions, ranked = false }: { match: Match
       </div>
       {best
         ? <div className="best-prediction">
-            <span className="best-label"><Target size={13} aria-hidden /> Most likely outcome</span>
+            <span className="best-label"><Target size={13} aria-hidden /> {match.score || match.resultUnavailable ? "Pre-match estimate" : "Most likely outcome"}</span>
             <div className="best-main"><strong>{best.label}</strong><Probability value={best.probability} /></div>
             <Meter value={best.probability} />
           </div>
-        : <div className="best-prediction unavailable"><Target size={16} /> Insufficient historical data</div>}
+        : <div className="best-prediction unavailable"><Target size={16} /> {match.status ? "Prediction unavailable" : "Insufficient historical data"}</div>}
       <FavouriteButton match={match} />
     </div>
     <div className="match-footer">

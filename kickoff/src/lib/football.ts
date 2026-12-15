@@ -1,4 +1,4 @@
-import { offsetDate, percent, utcDate } from "./dates";
+import { offsetDate, percent } from "./dates";
 import leaguesData from "../data/leagues.json";
 import teamsData from "../data/teams.json";
 import rawResults from "../data/results.json";
@@ -31,19 +31,19 @@ export function demoFixtures(today: string): Fixture[] {
     const date = offsetDate(today, +offset);
     return fixtures.map(([homeId, awayId, time]) => ({
       id: `demo-${date}-${homeId}-${awayId}`,
-      leagueId: teams[homeId].leagueId, homeId, awayId,
+      leagueId: teams[homeId].leagueId, homeId, awayId, date,
       kickoff: `${date}T${time}:00Z`, source: "demo" as const,
     }));
-  }).sort((a,b) => a.kickoff.localeCompare(b.kickoff));
+  }).sort((a,b) => (a.kickoff ?? a.date).localeCompare(b.kickoff ?? b.date));
 }
 
-export type Match = Fixture & { home: Team; away: Team; league: League; analysis: Analysis | null };
+export type Match = Fixture & { home: Team; away: Team; league: League; analysis: Analysis | null; resultsThrough?: string; resultUnavailable?: boolean };
 
-export function enrich(fixture: Fixture): Match {
-  const home = teams[fixture.homeId];
-  const away = teams[fixture.awayId];
+export function enrich(fixture: Fixture, home = teams[fixture.homeId], away = teams[fixture.awayId], results = archive): Match {
   const league = leagues.find(league => league.id === fixture.leagueId)!;
-  return { ...fixture, home, away, league, analysis: analyse(archive, league.id, utcDate(new Date(fixture.kickoff)), home.sourceName, away.sourceName, [home.name, away.name]) };
+  const resultsThrough = results.findLast(row => row.league === fixture.leagueId && row.date < fixture.date)?.date;
+  const analysis = !fixture.status && analyse(results, league.id, fixture.date, home.sourceName, away.sourceName, [home.name, away.name]);
+  return { ...fixture, home, away, league, analysis: analysis || null, resultsThrough };
 }
 
 const resultName = (index: number) => ["Home win", "Draw", "Away win"][index];

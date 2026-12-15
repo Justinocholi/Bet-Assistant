@@ -12,7 +12,7 @@ npm ci
 npm run dev
 ```
 
-Open [localhost:3000](http://localhost:3000). If that port is already in use, run `npm run dev -- --port 3001`. No environment variables, accounts, database, or live data credentials are required for the demo.
+Open [localhost:3000](http://localhost:3000). If that port is already in use, run `npm run dev -- --port 3001`. The default OpenFootball calendar needs outbound HTTPS access to `raw.githubusercontent.com`. It requires no API key or database. In a proxied Node.js 24+ environment, set `NODE_USE_ENV_PROXY=1` so Node uses the configured proxy. For offline use, set `KICKOFF_FIXTURES_SOURCE=demo`.
 
 ```bash
 npm test             # model invariants and historical backtest
@@ -22,12 +22,12 @@ npx playwright install chromium
 npm run test:e2e     # desktop and mobile Chromium
 ```
 
-To run the end-to-end suite with an installed Chromium, set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` to its executable. Set `KICKOFF_TEST_URL` to reuse a running Kickoff server.
+To run the end-to-end suite with an installed Chromium, set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` to its executable. Set `KICKOFF_TEST_URL` to reuse a running Kickoff server started with `KICKOFF_FIXTURES_SOURCE=demo`. The end-to-end suite starts its own demo server by default.
 
 ## Data and model
 
-- **Fixtures.** The bundled schedule uses illustrative pairings and kickoff times for five European leagues. The date selector and week are relative to the current UTC date. Demo kickoff times are fictional. Favourites are saved in browser storage and displayed for fixtures still in the schedule.
-- **Results.** The bundled archive contains 5,320 completed league matches from 2022–23 through 2024–25. The data format is `[league, date, home, away, homeGoals, awayGoals, halfTimeScore]`. The club names in the archive are mapped in `src/data/teams.json`. [OpenFootball public-domain results](https://github.com/openfootball/football.json)
+- **Fixtures.** OpenFootball supplies the default published calendar for the Premier League, La Liga, Bundesliga, Serie A and Ligue 1. The calendar requests the selected date's season and uses UTC both to group fixtures and display known kickoff times. Missing kickoff times display as TBC. OpenFootball publishes scheduled fixtures and results on its own update cycle. Dates and times can move, and there is no in-play feed. The server caches each league-season request for 15 minutes. A failed or unpublished schedule is disclosed without substituting fictional fixtures. Favourites are saved in the browser and fixture links use stable season and club identifiers that survive rescheduling. Set `KICKOFF_FIXTURES_SOURCE=demo` to opt into the synthetic schedule.
+- **Results.** OpenFootball fixtures use published scores from the selected and preceding season together with 5,320 bundled results from 2022–23 through 2024–25. The UI shows the latest available published result date and the latest league result used for each forecast. The historical backtest uses the bundled archive. The data format is `[league, date, home, away, homeGoals, awayGoals, halfTimeScore]`. The club names in the archive are mapped in `src/data/teams.json`. [OpenFootball public-domain results](https://github.com/openfootball/football.json)
 - **Expected goals.** The model estimates scoring rates from league averages, venue-specific scoring and conceding, the last five and ten matches, and a limited head-to-head adjustment. These expected totals come from final scores and are distinct from shot-level xG. The model uses league priors to smooth small samples. When the current window lacks league records, the demo can use older archived matches.
 - **Markets.** The independent Poisson score distribution supplies 1X2, double chance, draw no bet, total goals from 0.5 to 4.5, both teams to score, team totals, exact scores from 0–0 to 5–5, clean sheets and whole/half-goal Asian handicaps. A separate half-time scoring share supplies first- and second-half goal totals and first-half results when half-time data is sufficient. Refund probabilities are shown separately from win probabilities. Markets overlap, so probabilities across the ranked list do not sum to 100%.
 - **Validation.** History shows a walk-forward replay of 2024–25 match-result forecasts from five leagues, alongside actual scores. Every forecast uses earlier dates only. Accuracy is the hit rate of the top 1X2 prediction. The multiclass Brier score sums squared errors across all three outcomes and averages that sum across fixtures. Calibration compares top 1X2 forecast ranges with observed hit rates. Its error is the sample-weighted average gap across occupied ranges. The backtest is an offline retrospective and does not establish live accuracy or betting performance.
@@ -41,7 +41,7 @@ Club crests identify real clubs and remain the property of their respective owne
 2. Copy `.env.example` to `.env.local`. Set `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` to the project URL and publishable or legacy anon key. Restart the app.
 3. Insert rows into `public.kickoff_fixtures` using the league and team identifiers from `src/data/leagues.json` and `src/data/teams.json`. Set `kickoff` as an ISO timestamp with a time zone. Optionally set `injuries` to sourced team-news strings. A connected database with no matching rows displays an empty schedule.
 
-The server-only fixture loader validates rows with Zod and labels its source. It shows demo fixtures with a notice when configuration or fetching fails. The optional Supabase adapter loads fixtures only. Historical match features and history reporting continue to use the bundled archive. Keep service-role credentials out of the application.
+The server-only fixture loader validates rows with Zod and labels its source. It uses the published OpenFootball schedule with a notice when configuration or fetching fails. The optional Supabase adapter loads fixtures only. Historical match features and history reporting continue to use the bundled archive. Keep service-role credentials out of the application.
 
 The provider boundary is `src/lib/provider.ts`, with fixture and result contracts in `src/lib/types.ts`. The calculation layer is `src/lib/model.ts`, and the retrospective evaluation is in `src/lib/football.ts`. A future adapter can normalize authorized [API-Football](https://www.api-football.com/) and [football-data.org](https://www.football-data.org/) feeds into those contracts or import historical data from [Football-Data.co.uk](https://www.football-data.co.uk/) subject to its terms. Python and FastAPI can serve future statistical models behind the same contracts if the TypeScript engine outgrows the MVP.
 

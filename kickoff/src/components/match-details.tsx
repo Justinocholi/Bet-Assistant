@@ -4,7 +4,7 @@ import { useState } from "react";
 import { format, parseISO } from "date-fns";
 import { ArrowLeft, CalendarDays, ChartNoAxesCombined, Clock3, HeartPulse, Target, Users } from "lucide-react";
 import Link from "next/link";
-import { kickoffTime, percent, utcDate } from "@/lib/dates";
+import { kickoffTime, percent } from "@/lib/dates";
 import type { Match } from "@/lib/football";
 import type { Team, TeamStats } from "@/lib/types";
 import { Crest, FavouriteButton, Meter, PredictionList, Probability } from "./match-card";
@@ -40,10 +40,13 @@ export function MatchDetails({ match }: { match: Match }) {
       <div className="detail-meta"><img src={match.league.flag} className="country-flag" alt="" width={22} height={22} /> {match.league.name} <span>·</span> {match.league.country}</div>
       <h1><span><Crest team={home} size={65} /> {home.name}</span><small>vs</small><span><Crest team={away} size={65} /> {away.name}</span></h1>
       <div className="detail-meta">
-        <span><CalendarDays size={15} /> {format(parseISO(utcDate(new Date(match.kickoff))), "EEE, MMM d, yyyy")}</span>
-        <span><Clock3 size={15} /> {kickoffTime(match.kickoff)} UTC</span>
-        <span className="data-badge"><i />{match.source === "demo" ? "Demo fixture" : "Supabase fixture"}</span>
+        <span><CalendarDays size={15} /> {format(parseISO(match.date), "EEE, MMM d, yyyy")}</span>
+        <span><Clock3 size={15} /> {match.kickoff ? kickoffTime(match.kickoff) + " UTC" : "Time TBC"}</span>
+        <span className="data-badge"><i />{match.source === "demo" ? "Demo fixture" : match.source === "openfootball" ? "OpenFootball fixture" : "Supabase fixture"}</span>
       </div>
+      {match.status && <p>{match.status}</p>}
+      {match.resultUnavailable && <p className="muted">No result published in the current feed.</p>}
+      {match.score && <p><strong>Full time · {match.score.join("–")}</strong></p>}
       <FavouriteButton match={match} />
     </section>
     <div className="detail-layout">
@@ -51,7 +54,7 @@ export function MatchDetails({ match }: { match: Match }) {
         <h2><Target size={21} /> Predictions</h2>
         {top ? <>
           <div className="best-prediction detail-best">
-            <span className="best-label"><Target size={14} /> Most likely outcome</span>
+            <span className="best-label"><Target size={14} /> {match.score || match.resultUnavailable ? "Pre-match estimate" : "Most likely outcome"}</span>
             <div className="best-main"><strong>{top.label}</strong><Probability value={top.probability} /></div>
             <Meter value={top.probability} />
             <p>{top.explanation}{top.push !== undefined && ` Refund probability: ${percent(top.push)}%.`}</p>
@@ -72,7 +75,7 @@ export function MatchDetails({ match }: { match: Match }) {
             <div className="xg"><span><strong>{analysis.expected[0].toFixed(2)}</strong> {home.name}</span><small>Projected goals</small><span><strong>{analysis.expected[1].toFixed(2)}</strong> {away.name}</span></div>
             <Form team={home} stats={analysis.home} venue="Home" />
             <Form team={away} stats={analysis.away} venue="Away" />
-            <p className="muted archive-note">*Recent averages are smoothed using league rates. Model sample contains {analysis.sampleSize} league matches. Demo estimates use archived results through 2024–25.</p>
+            <p className="muted archive-note">*Recent averages are smoothed using league rates. Model sample contains {analysis.sampleSize} league matches. {match.resultsThrough && `Most recent league result used: ${format(parseISO(match.resultsThrough), "MMM d, yyyy")}.`}</p>
           </section>
           <section className="content-panel">
             <h2><Users size={20} /> Head to head</h2>

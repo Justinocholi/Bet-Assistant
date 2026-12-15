@@ -5,7 +5,7 @@ import { analyse, estimate, poisson, resultProbabilities } from "../src/lib/mode
 
 const near = (value: number, expected: number) => assert.ok(Math.abs(value - expected) < 1e-9, `${value} != ${expected}`);
 const date = "2026-12-15";
-const demo = demoFixtures(date).find(match => match.homeId === "en1" && match.kickoff.startsWith(date))!;
+const demo = demoFixtures(date).find(match => match.homeId === "en1" && match.date === date)!;
 
 test("Poisson probabilities conserve mass and yield symmetric match outcomes", () => {
   const values = poisson(2.2);
@@ -67,4 +67,44 @@ test("historical backtest reports real held-out results and calibration sample c
   assert.ok(data.brier > 0 && data.brier < 2);
   assert.equal(data.calibration.reduce((n, item) => n + item.n, 0), data.count);
   assert.ok(data.rows.every(item => item.hit === (item.predicted === item.actual)));
+});
+
+test("published fixtures preserve missing times, final scores and stable IDs after a reschedule", async () => {
+  const { parseOpenFootball } = await import("../src/lib/openfootball");
+  const sample = {
+    matches: [
+      { date: "2026-12-19", team1: "Arsenal FC", team2: "New Club" },
+      { date: "2026-12-20", time: "14:00", team1: "Other Club", team2: "Chelsea FC", score: [0, 0] },
+      { date: "2026-12-21", time: "20:00", team1: "Third Club", team2: "Chelsea FC", score: { ft: [1, 3], ht: [0, 2] } },
+      { date: "2026-12-22", team1: "Third Club", team2: "Arsenal FC", status: "postponed" },
+    ],
+  };
+  const parsed = parseOpenFootball(sample, 2026, "en.1");
+  assert.equal(parsed.fixtures[0].kickoff, null);
+  assert.equal(parsed.fixtures[1].kickoff, "2026-12-20T14:00:00.000Z");
+  assert.deepEqual(parsed.results.map(result => ({ score: result.score, half: result.half })), [
+    { score: [0, 0], half: null },
+    { score: [1, 3], half: [0, 2] },
+  ]);
+  assert.equal(parsed.fixtures[3].status, "postponed");
+  const rescheduled = parseOpenFootball({
+    matches: [{ ...sample.matches[0], date: "2027-01-20", time: "19:45" }],
+  }, 2026, "en.1");
+  assert.equal(rescheduled.fixtures[0].id, parsed.fixtures[0].id);
+  assert.equal(rescheduled.fixtures[0].kickoff, "2027-01-20T19:45:00.000Z");
+  assert.throws(() => parseOpenFootball({ matches: [sample.matches[0], sample.matches[0]] }, 2026, "en.1"), /Duplicate pairing/);
+});
+
+test("published kickoff conversion handles daylight saving and UTC date rollover", async () => {
+  const { kickoffInUtc, parseOpenFootball } = await import("../src/lib/openfootball");
+  assert.equal(kickoffInUtc("2026-08-22", "15:00", "en.1"), "2026-08-22T14:00:00.000Z");
+  assert.equal(kickoffInUtc("2026-08-22", "15:00", "es.1"), "2026-08-22T13:00:00.000Z");
+  assert.equal(kickoffInUtc("2026-12-19", "15:00", "es.1"), "2026-12-19T14:00:00.000Z");
+  assert.equal(kickoffInUtc("2026-03-29", "02:30", "es.1"), null);
+  assert.equal(kickoffInUtc("2026-02-30", "15:00", "en.1"), null);
+  assert.equal(kickoffInUtc("2026-08-22", "25:00", "en.1"), null);
+  const { fixtures } = parseOpenFootball({
+    matches: [{ date: "2026-08-22", time: "00:15", team1: "Club A", team2: "Club B" }],
+  }, 2026, "es.1");
+  assert.equal(fixtures[0].date, "2026-08-21");
 });

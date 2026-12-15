@@ -6,16 +6,31 @@ import {
   ChevronRight, CircleHelp, Clock3, ListFilter, Search, Star, Target, TrendingUp, Trophy, X,
 } from "lucide-react";
 import Link from "next/link";
-import { useMemo, useRef, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import leagueData from "@/data/leagues.json";
-import { offsetDate, utcDate } from "@/lib/dates";
+import { offsetDate } from "@/lib/dates";
 import type { Match } from "@/lib/football";
 import { markets } from "@/lib/model";
+import type { FixtureSource } from "@/lib/types";
 import { useFavourites } from "@/lib/store";
 import { MatchCard, MatchShortcut } from "./match-card";
 
 export type View = "home" | "matches" | "top" | "favourites";
-type DashboardProps = { matches: Match[]; today: string; view: View; provider: "demo" | "supabase"; asOf: number; notice?: string };
+type DashboardProps = {
+  matches: Match[];
+  today: string;
+  date: string;
+  view: View;
+  provider: FixtureSource;
+  asOf: number;
+  notice?: string;
+  resultsThrough?: string;
+};
+
+const sourceLabels: Record<FixtureSource, string> = {
+  demo: "Demo data", supabase: "Supabase fixtures", openfootball: "OpenFootball fixtures",
+};
 
 const pageInfo = {
   matches: { title: "Matches", subtitle: "Browse fixtures and explore calculated outcomes.", icon: CalendarDays },
@@ -24,9 +39,10 @@ const pageInfo = {
 };
 
 function DateStrip({ selected, today, onSelect }: { selected: string; today: string; onSelect: (date: string) => void }) {
-  const [anchor, setAnchor] = useState(today);
+  const [anchor, setAnchor] = useState(selected);
   const picker = useRef<HTMLInputElement>(null);
-  const days = Array.from({ length: 7 }, (_, index) => offsetDate(anchor, index - 2));
+  const visibleAnchor = selected < offsetDate(anchor, -2) || selected > offsetDate(anchor, 4) ? selected : anchor;
+  const days = Array.from({ length: 7 }, (_, index) => offsetDate(visibleAnchor, index - 2));
   const jump = (days: number) => {
     const date = offsetDate(selected, days);
     onSelect(date);
@@ -57,7 +73,7 @@ function DateStrip({ selected, today, onSelect }: { selected: string; today: str
   </div>;
 }
 
-function Hero({ demo }: { demo: boolean }) {
+function Hero({ provider }: { provider: FixtureSource }) {
   return <section className="hero" aria-labelledby="hero-title">
     <div className="hero-copy">
       <span className="eyebrow hero-chip"><Activity size={14} aria-hidden /> Match intelligence</span>
@@ -68,7 +84,7 @@ function Hero({ demo }: { demo: boolean }) {
         <Link href="/top-predictions" className="hero-link">Top predictions <ArrowRight size={15} aria-hidden /></Link>
       </div>
     </div>
-    <span className="data-badge"><i />{demo ? "Demo data" : "Supabase fixtures"}</span>
+    <span className="data-badge"><i />{sourceLabels[provider]}</span>
   </section>;
 }
 
@@ -81,11 +97,11 @@ function SidePanel({ matches }: { matches: Match[] }) {
   return <aside className="dashboard-side">
     <section className="side-panel">
       <div className="side-title"><span className="side-icon"><TrendingUp size={18} /></span>
-        <div><h2>Top Predictions</h2><p>Highest probabilities today</p></div>
+        <div><h2>Top Predictions</h2><p>Highest probabilities for this date</p></div>
       </div>
       {top.length ? <div className="shortcuts">{top.map(({ match, prediction }) =>
         <MatchShortcut key={match.id} match={match} prediction={prediction} />,
-      )}</div> : <p className="panel-empty muted">No predictions available today.</p>}
+      )}</div> : <p className="panel-empty muted">No upcoming predictions for this date.</p>}
       <Link className="side-action" href="/top-predictions">View all top predictions <ArrowRight size={15} /></Link>
     </section>
     <section className="side-panel model-panel">
@@ -98,19 +114,62 @@ function SidePanel({ matches }: { matches: Match[] }) {
   </aside>;
 }
 
-export function Dashboard({ matches, today, view, provider, asOf, notice }: DashboardProps) {
-  const [selected, setSelected] = useState(today);
+function isUpcoming(match: Match, today: string, asOf: number) {
+  if (match.status || match.score) return false;
+  if (match.source === "demo") return match.date >= today;
+  return match.kickoff ? Date.parse(match.kickoff) >= asOf : match.date > today;
+}
+
+export function Dashboard({ matches, today, date: selected, view, provider, asOf, notice, resultsThrough }: DashboardProps) {
+  const path = usePathname();
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
+  const selectDate = (date: string) => {
+    if (date !== selected) startTransition(() => router.replace(`${path}?date=${date}`, { scroll: false }));
+  };
   const [league, setLeague] = useState("");
   const [market, setMarket] = useState("");
   const [minimum, setMinimum] = useState(0);
   const [search, setSearch] = useState("");
   const favourites = useFavourites(state => state.ids);
+  const missingFavourites = useMemo(() => view === "favourites"
+    ? favourites.filter(id => !matches.some(match => match.id === id))
+    : [], [favourites, matches, view]);
+  const [additionalFavourites, setAdditionalFavourites] = useState<Match[]>([]);
+  const [favouriteError, setFavouriteError] = useState(false);
+  const [loadedIds, setLoadedIds] = useState<string[]>([]);
+  const loadingFavourites = missingFavourites.length > 0 && loadedIds !== missingFavourites;
+  useEffect(() => {
+    if (!missingFavourites.length) return;
+    const controller = new AbortController();
+    const batches = Array.from({ length: Math.ceil(missingFavourites.length / 25) }, (_, index) =>
+      missingFavourites.slice(index * 25, index * 25 + 25),
+    );
+    void Promise.all(batches.map(async ids => {
+      const params = new URLSearchParams(ids.map(id => ["id", id]));
+      const response = await fetch(`/api/fixtures?${params}`, { signal: controller.signal });
+      if (!response.ok) throw new Error("Saved fixtures unavailable");
+      return await response.json() as Match[];
+    })).then(data => {
+      if (controller.signal.aborted) return;
+      setAdditionalFavourites(data.flat());
+      setFavouriteError(false);
+      setLoadedIds(missingFavourites);
+    }, () => {
+      if (controller.signal.aborted) return;
+      setFavouriteError(true);
+      setLoadedIds(missingFavourites);
+    });
+    return () => controller.abort();
+  }, [missingFavourites]);
   const hasDates = view === "home" || view === "matches";
-  const matchesForView = useMemo(() => matches.filter(match =>
-    hasDates ? utcDate(new Date(match.kickoff)) === selected
-      : view === "top" ? (match.source === "demo" ? utcDate(new Date(match.kickoff)) >= today : new Date(match.kickoff).getTime() >= asOf)
+  const matchesForView = useMemo(() => (
+    view === "favourites" ? [...matches, ...additionalFavourites.filter(match => !matches.some(row => row.id === match.id))] : matches
+  ).filter(match =>
+    hasDates ? match.date === selected
+      : view === "top" ? isUpcoming(match, today, asOf)
         : favourites.includes(match.id),
-  ), [matches, hasDates, selected, view, favourites, today, asOf]);
+  ), [matches, additionalFavourites, hasDates, selected, view, favourites, today, asOf]);
   const text = search.trim().toLowerCase();
   const filtered = matchesForView.filter(match =>
     (!league || match.league.id === league) &&
@@ -121,24 +180,25 @@ export function Dashboard({ matches, today, view, provider, asOf, notice }: Dash
   })).filter(item => !(market || minimum || view === "top") || item.predictions.length);
   if (view === "top") filtered.sort((a, b) => b.predictions[0].probability - a.predictions[0].probability);
   const active = Boolean(league || market || minimum || text);
+  const nextFixtureDate = hasDates ? matches.map(match => match.date).filter(day => day > selected).sort()[0] : undefined;
   const clear = () => { setLeague(""); setMarket(""); setMinimum(0); setSearch(""); };
   const info = view === "home" ? null : pageInfo[view];
   const Icon = info?.icon;
 
   return <>
-    {view === "home" ? <Hero demo={provider === "demo"} /> : <div className="subpage-heading">
+    {view === "home" ? <Hero provider={provider} /> : <div className="subpage-heading">
       {Icon && <span className="heading-icon"><Icon size={23} /></span>}
       <h1>{info?.title}</h1><p>{info?.subtitle}</p>
-      <span className="data-badge"><i />{provider === "demo" ? "Demo data" : "Supabase fixtures"}</span>
+      <span className="data-badge"><i />{sourceLabels[provider]}</span>
     </div>}
     {notice && <p role="status" className="notice">{notice}</p>}
     <div className={view === "home" ? "dashboard-layout" : "dashboard-layout single-column"}>
-      <section id="fixtures" className="fixture-section" aria-label="Football fixtures">
+      <section id="fixtures" className="fixture-section" aria-label="Football fixtures" aria-busy={pending || loadingFavourites}>
         {view === "home" && <div className="section-title">
           <div><h2>Match Centre</h2><p>Fixtures and model predictions</p></div>
           <span className="utc"><Clock3 size={14} /> All times UTC</span>
         </div>}
-        {hasDates && <DateStrip selected={selected} today={today} onSelect={setSelected} />}
+        {hasDates && <DateStrip selected={selected} today={today} onSelect={selectDate} />}
         <div className="filters" aria-label="Fixture filters">
           <div className="filter-search"><Search size={16} aria-hidden />
             <input aria-label="Search teams or leagues" placeholder="Search teams or leagues…" value={search} onChange={event => setSearch(event.target.value)} />
@@ -154,17 +214,24 @@ export function Dashboard({ matches, today, view, provider, asOf, notice }: Dash
             <option value={0}>Any probability</option>{[25, 50, 60, 70, 75, 80, 85, 90, 95, 99].map(n => <option key={n} value={n}>{n}% or higher</option>)}
           </select></label>
         </div>
+        {provider === "openfootball" && <p className="muted archive-note">
+          Published schedule. Kickoff times may change. {resultsThrough && `Latest results in this feed: ${format(parseISO(resultsThrough), "MMM d, yyyy")}.`}
+        </p>}
         <div className="result-meta" aria-live="polite">
-          <span>{hasDates ? format(parseISO(selected), "EEEE, MMMM d") + " · " : ""}
-            {filtered.length} {filtered.length === 1 ? "match" : "matches"}{!hasDates ? " · All times UTC" : ""}</span>
+          <span>{pending ? "Loading fixtures…" : `${hasDates ? format(parseISO(selected), "EEEE, MMMM d") + " · " : ""}${filtered.length} ${filtered.length === 1 ? "match" : "matches"}${!hasDates ? " · All times UTC" : ""}`}</span>
           {active && <button className="text-link" onClick={clear}>Clear filters <X size={13} /></button>}
         </div>
-        {!filtered.length && <div className="empty-state">
+        {loadingFavourites && <p role="status" className="muted">Loading saved fixtures…</p>}
+        {view === "favourites" && favouriteError && !loadingFavourites && <p role="status" className="notice">Some saved fixtures could not be loaded.</p>}
+        {!filtered.length && !loadingFavourites && <div className="empty-state">
           {view === "favourites" && !active ? <Star size={25} /> : <CircleHelp size={25} />}
           <h3>{active ? "No matching fixtures" : view === "favourites" ? "No favourites yet" : "No fixtures available"}</h3>
           <p>{active ? "Try a different search or reset your filters." : view === "favourites" ? "Select the star on a match to save it here." : "Try another date to see more fixtures."}</p>
           {active ? <button className="button secondary" onClick={clear}>Reset filters</button>
-            : view === "favourites" ? <Link className="button secondary" href="/matches">Browse matches</Link> : null}
+            : view === "favourites" ? <Link className="button secondary" href="/matches">Browse matches</Link>
+              : nextFixtureDate && <button className="button secondary" onClick={() => selectDate(nextFixtureDate)}>
+                Next matchday · {format(parseISO(nextFixtureDate), "MMM d")}
+              </button>}
         </div>}
         {view === "top"
           ? <div className="match-stack">{filtered.map(({ match, predictions }) => <MatchCard key={match.id + market} match={match} predictions={predictions} ranked />)}</div>
@@ -180,7 +247,7 @@ export function Dashboard({ matches, today, view, provider, asOf, notice }: Dash
             </section>;
           })}
       </section>
-      {view === "home" && <SidePanel matches={matches.filter(match => utcDate(new Date(match.kickoff)) === today)} />}
+      {view === "home" && <SidePanel matches={matches.filter(match => match.date === selected && isUpcoming(match, today, asOf))} />}
     </div>
   </>;
 }

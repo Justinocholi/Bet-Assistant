@@ -3,7 +3,6 @@ import DashboardSkeleton from "@/components/dashboard-skeleton";
 import { Dashboard } from "@/components/dashboard";
 import { getDashboard } from "@/lib/provider";
 
-export const dynamic = "force-dynamic";
 export const metadata = { title: "Top Predictions" };
 
 export default function Page() {
