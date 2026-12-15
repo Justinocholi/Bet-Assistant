@@ -54,6 +54,7 @@ export function MatchCard({ match, predictions, ranked = false }: { match: Match
         <div className="match-meta"><Clock3 size={13} aria-hidden /> <time dateTime={match.kickoff ?? match.date}>{ranked && new Date(match.date + "T00:00:00Z").toUTCString().slice(5, 11) + " · "}{match.kickoff ? kickoffTime(match.kickoff) : "Time TBC"}</time>
           {ranked && <span title={match.league.country}>{match.league.name}</span>}
           {match.status && <span>{match.status}</span>}
+          {match.timingSource === "provisional" && <span>Provisional date</span>}
           {match.resultUnavailable && <span>Result unavailable</span>}
           {match.score && <strong>FT {match.score.join("–")}</strong>}
         </div>

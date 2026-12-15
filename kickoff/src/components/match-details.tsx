@@ -45,6 +45,10 @@ export function MatchDetails({ match }: { match: Match }) {
         <span className="data-badge"><i />{match.source === "demo" ? "Demo fixture" : match.source === "openfootball" ? "OpenFootball fixture" : "Supabase fixture"}</span>
       </div>
       {match.status && <p>{match.status}</p>}
+      {match.timingSource === "provisional" && <p className="muted">Provisional match date. A kickoff time has yet to be corroborated.</p>}
+      {match.timingSource === "fpl-archive" && <p className="muted">
+        Kickoff source <a className="text-link" href="https://github.com/vaastav/Fantasy-Premier-League">Fantasy Premier League archive</a>
+      </p>}
       {match.resultUnavailable && <p className="muted">No result published in the current feed.</p>}
       {match.score && <p><strong>Full time · {match.score.join("–")}</strong></p>}
       <FavouriteButton match={match} />

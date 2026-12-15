@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { TZDate } from "@date-fns/tz";
 import { z } from "zod";
 import { isCalendarDate, utcDate } from "./dates";
-import type { Result, Scores } from "./types";
+import type { FixtureTiming, Result, Scores } from "./types";
 
 const zones: Record<string, string> = {
   "en.1": "Europe/London",
@@ -29,6 +29,7 @@ export type PublishedFixture = {
   leagueId: string;
   date: string;
   kickoff: string | null;
+  timingSource?: FixtureTiming;
   home: string;
   away: string;
   score?: Scores;

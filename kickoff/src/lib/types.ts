@@ -2,6 +2,7 @@ export type Team = { id: string; name: string; sourceName: string; leagueId: str
 export type League = { id: string; name: string; country: string; flag: string };
 export type Scores = [number, number];
 export type Result = { league: string; date: string; home: string; away: string; score: Scores; half: Scores | null };
+export type FixtureTiming = "fpl-archive" | "provisional";
 export type FixtureSource = "demo" | "supabase" | "openfootball";
 export type Fixture = {
   id: string;
@@ -10,6 +11,7 @@ export type Fixture = {
   awayId: string;
   date: string;
   kickoff: string | null;
+  timingSource?: FixtureTiming;
   source: FixtureSource;
   score?: Scores;
   status?: string;

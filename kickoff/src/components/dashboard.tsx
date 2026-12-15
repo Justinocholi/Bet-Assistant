@@ -215,7 +215,7 @@ export function Dashboard({ matches, today, date: selected, view, provider, asOf
           </select></label>
         </div>
         {provider === "openfootball" && <p className="muted archive-note">
-          Published schedule. Kickoff times may change. {resultsThrough && `Latest results in this feed: ${format(parseISO(resultsThrough), "MMM d, yyyy")}.`}
+          OpenFootball schedule. Premier League kickoff times use the <a className="text-link" href="https://github.com/vaastav/Fantasy-Premier-League">Fantasy Premier League archive</a> where available. Uncorroborated dates are provisional. {resultsThrough && `Latest results in this feed: ${format(parseISO(resultsThrough), "MMM d, yyyy")}.`}
         </p>}
         <div className="result-meta" aria-live="polite">
           <span>{pending ? "Loading fixtures…" : `${hasDates ? format(parseISO(selected), "EEEE, MMMM d") + " · " : ""}${filtered.length} ${filtered.length === 1 ? "match" : "matches"}${!hasDates ? " · All times UTC" : ""}`}</span>

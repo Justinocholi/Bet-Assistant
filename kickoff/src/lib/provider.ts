@@ -5,6 +5,7 @@ import { z } from "zod";
 import { archive, demoFixtures, enrich, leagues, teams, type Match } from "./football";
 import { isCalendarDate, offsetDate, utcDate } from "./dates";
 import { readOpenFootball, seasonStart, type PublishedFixture } from "./openfootball";
+import { readPremierLeagueKickoffs, reconcileKickoff } from "./premier-league";
 import type { FixtureSource, Result, Team } from "./types";
 
 const rowSchema = z.object({
@@ -45,6 +46,16 @@ function publishedMatch(fixture: PublishedFixture, results: Result[], today: str
   };
 }
 
+async function readCalendar(season: number, leagueId: string, withSchedule: boolean) {
+  const [data, footballTimes] = await Promise.all([
+    readOpenFootball(season, leagueId),
+    withSchedule && leagueId === "en.1" ? readPremierLeagueKickoffs(season).catch(() => undefined) : undefined,
+  ]);
+  return withSchedule ? {
+    ...data, fixtures: data.fixtures.map(fixture => reconcileKickoff(fixture, footballTimes)),
+  } : data;
+}
+
 async function publishedSchedule(start: string, end: string, today: string): Promise<Schedule> {
   const first = seasonStart(start);
   const last = seasonStart(end);
@@ -53,7 +64,7 @@ async function publishedSchedule(start: string, end: string, today: string): Pro
   }
   const seasons = Array.from({ length: last - first + 2 }, (_, i) => first - 1 + i);
   const feeds = await Promise.all(leagues.map(async league => {
-    const files = await Promise.allSettled(seasons.map(season => readOpenFootball(season, league.id)));
+    const files = await Promise.allSettled(seasons.map(season => readCalendar(season, league.id, season >= first)));
     const results: Result[] = [];
     const fixtures: PublishedFixture[] = [];
     let missingSchedule = false;
@@ -152,7 +163,7 @@ export async function getMatch(id: string) {
     const season = Number(year);
     if (season < 2022 || season > seasonStart(today) + 1 || !leagues.some(item => item.id === league)) return undefined;
     const [current, previous] = await Promise.allSettled([
-      readOpenFootball(season, league), readOpenFootball(season - 1, league),
+      readCalendar(season, league, true), readOpenFootball(season - 1, league),
     ]);
     if (current.status === "rejected") return undefined;
     const fixture = current.value.fixtures.find(row => row.id === id);

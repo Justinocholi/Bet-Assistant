@@ -108,3 +108,30 @@ test("published kickoff conversion handles daylight saving and UTC date rollover
   }, 2026, "es.1");
   assert.equal(fixtures[0].date, "2026-08-21");
 });
+
+test("the Premier League archive corrects dates before calendar grouping without changing fixture IDs", async () => {
+  const { parseOpenFootball } = await import("../src/lib/openfootball");
+  const { parsePremierLeagueKickoffs, reconcileKickoff } = await import("../src/lib/premier-league");
+  const openfootball = parseOpenFootball({
+    matches: [
+      { date: "2026-12-19", time: "15:00", team1: "Arsenal FC", team2: "Manchester United FC" },
+      { date: "2026-12-19", time: "15:00", team1: "Tottenham Hotspur FC", team2: "Arsenal FC" },
+      { date: "2026-09-19", time: "12:30", team1: "Manchester United FC", team2: "Arsenal FC", score: [0, 1] },
+    ],
+  }, 2026, "en.1");
+  const clubs = 'id,name\n1,Arsenal\n2,Man Utd\n3,Spurs\n';
+  const archive = 'team_h,team_a,kickoff_time,provisional_start_time\n' +
+    '1,2,2026-12-20T16:30:00Z,False\n3,1,2026-12-19T12:30:00Z,True\n';
+  const kickoffs = parsePremierLeagueKickoffs(archive, clubs);
+  const [scheduled, provisional, played] = openfootball.fixtures;
+  const corrected = reconcileKickoff(scheduled, kickoffs);
+  assert.equal(corrected.date, "2026-12-20");
+  assert.equal(corrected.kickoff, "2026-12-20T16:30:00.000Z");
+  assert.equal(corrected.timingSource, "fpl-archive");
+  assert.equal(corrected.id, scheduled.id);
+  assert.equal(reconcileKickoff(provisional, kickoffs).kickoff, null);
+  assert.equal(reconcileKickoff(scheduled).timingSource, "provisional");
+  assert.equal(reconcileKickoff(scheduled).kickoff, null);
+  assert.equal(reconcileKickoff(played, kickoffs), played);
+  assert.throws(() => parsePremierLeagueKickoffs(archive + '1,2,2026-12-20T16:30:00Z,False\n', clubs), /Duplicate club pairing/);
+});
