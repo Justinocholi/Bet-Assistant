@@ -1,5 +1,9 @@
 # Bet Assistant
 
+**Kickoff web app**
+
+The Next.js football prediction dashboard lives in [kickoff/](kickoff/README.md). From that directory, run `npm ci` and `npm run dev`.
+
 A **sports betting analysis tool** for football, basketball, and tennis.
 
 > This is an analysis aid, **not** a prediction oracle. It estimates outcome
